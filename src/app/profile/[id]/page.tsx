@@ -16,6 +16,7 @@ export default function ProfilePage() {
     return url && key ? createClient(url,key) : null;
   }, []);
   const [session,setSession] = useState<Session|null>(null);
+  const [authReady,setAuthReady] = useState(false);
   const [profile,setProfile] = useState<Profile|null>(null);
   const [posts,setPosts] = useState<Post[]>([]);
   const [followers,setFollowers] = useState(0);
@@ -54,8 +55,8 @@ export default function ProfilePage() {
 
   useEffect(() => {
     if (!db) return;
-    db.auth.getSession().then(({data})=>setSession(data.session));
-    const {data:listener}=db.auth.onAuthStateChange((_event,next)=>setSession(next));
+    db.auth.getSession().then(({data})=>{setSession(data.session);setAuthReady(true);});
+    const {data:listener}=db.auth.onAuthStateChange((_event,next)=>{setSession(next);setAuthReady(true);});
     return ()=>listener.subscription.unsubscribe();
   },[db]);
 
@@ -127,7 +128,7 @@ export default function ProfilePage() {
         {ownProfile && <label className="avatar-edit">Change photo<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e=>uploadProfileImage(e,"avatar")} disabled={busy}/></label>}
       </div>
       <div className="profile-actions">
-        {ownProfile ? <><button className="outline" onClick={()=>setEditing(v=>!v)}>{editing?"Close editor":"Edit profile"}</button><a className="outline profile-message" href="/notifications">Notifications</a></> : <><button className={isFollowing?"outline":"primary"} onClick={toggleFollow} disabled={busy}>{isFollowing?"Following":"＋ Follow"}</button><a className="outline profile-message" href={session? `/messages?to=${profile.id}` : "#"} onClick={e=>{if(!session){e.preventDefault();setNotice("Sign in to send a message.");}}}>Message</a></>}
+        {!authReady ? <span className="profile-action-loading">Loading account…</span> : ownProfile ? <><button className="outline" onClick={()=>setEditing(v=>!v)}>{editing?"Close editor":"Edit profile"}</button><a className="outline profile-message" href="/notifications">Notifications</a></> : session ? <><button className={isFollowing?"outline":"primary"} onClick={toggleFollow} disabled={busy}>{isFollowing?"Following":"＋ Follow"}</button><a className="outline profile-message" href={"/messages?to="+profile.id}>Message</a></> : <button className="primary" onClick={()=>setNotice("Sign in to follow or message members.")}>Sign in to connect</button>}
       </div>
       <h1>{profile.display_name||profile.username}</h1><div className="profile-handle">@{profile.username}</div>
       {profile.bio&&<p className="profile-bio">{profile.bio}</p>}
