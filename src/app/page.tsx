@@ -174,7 +174,10 @@ export default function Home() {
     if (error) setNotice(error.message); else { setChatDraft(""); await loadChat(); }
   }
 
-  const visiblePosts = posts.filter(p => filter === "For you" || p.category.toLowerCase() === filter.toLowerCase());
+  const discussionCategories = ["Discussion", "Help", "General", "Builders", "Litecoin", "LitVM"];
+  const visiblePosts = view === "Discussions"
+    ? posts.filter(p => discussionCategories.includes(p.category) && (filter === "For you" || p.category.toLowerCase() === filter.toLowerCase()))
+    : view === "Explore" ? posts.slice(0, 8) : posts;
   const title = view === "Discussions" ? "Discussions" : view;
 
   return (
@@ -195,9 +198,11 @@ export default function Home() {
         {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")}>Dismiss</button></div>}
 
         {(view === "Home" || view === "Explore" || view === "Discussions") && <>
-          <div className="hero"><span className="eyebrow">ONE COMMUNITY. MANY BUILDERS.</span><h2>Ideas grow stronger<br/>when we build together.</h2><p>Share updates, ask questions, discover projects and support the Litecoin ecosystem.</p></div>
-          <div className="feed-tabs">{["For you", ...categories].map(item => <button key={item} className={filter === item ? "tab selected" : "tab"} onClick={() => setFilter(item)}>{item}</button>)}</div>
-          <form id="composer" className="composer" onSubmit={publish}>
+          {view === "Home" && <div className="hero"><span className="eyebrow">YOUR COMMUNITY HOME</span><h2>What is happening<br/>in Litecoin and LitVM?</h2><p>Catch up with the latest posts, updates and conversations from the community.</p></div>}
+          {view === "Discussions" && <div className="hero"><span className="eyebrow">COMMUNITY DISCUSSIONS</span><h2>Ask questions. Share ideas.</h2><p>Focused conversations about Litecoin, LitVM, building, and getting help from other members.</p></div>}
+          {view === "Explore" && <><div className="hero"><span className="eyebrow">DISCOVER LITCONNECT</span><h2>Find topics and people<br/>building the ecosystem.</h2><p>Explore community topics, meet members and discover what people are sharing.</p></div><div className="section-heading"><div><h2>Explore topics</h2><p>Choose a topic to join its discussions</p></div></div><div className="topic-grid">{categories.map(topic => <button className="topic-card" key={topic} onClick={() => { setFilter(topic); setView("Discussions"); }}><b>{topic}</b><span>Browse conversations ↗</span></button>)}</div><div className="section-heading"><div><h2>Meet the community</h2><p>Recently joined members</p></div><button className="quiet" onClick={() => setView("Members")}>View all</button></div><div className="member-grid">{members.slice(0,6).map(m => <div className="member" key={m.id}><span className="avatar">{(m.username || "M").slice(0,1).toUpperCase()}</span><b>{m.username}</b><p>{m.bio || "Litecoin community member"}</p></div>)}</div></>}
+          {view !== "Explore" && <div className="feed-tabs">{(view === "Home" ? ["For you", ...categories] : ["For you", ...discussionCategories]).map(item => <button key={item} className={filter === item ? "tab selected" : "tab"} onClick={() => setFilter(item)}>{item}</button>)}</div>}
+          {view !== "Explore" && <form id="composer" className="composer" onSubmit={publish}>
             <div className="composer-head"><b>Share with the community</b><span>{session ? "Posting as a member" : "Sign in to publish"}</span></div>
             <textarea value={draft} onChange={e => setDraft(e.target.value)} placeholder="What are you building or thinking about?" maxLength={3000} disabled={!session}/>
             <input className="link-input" type="url" value={linkDraft} onChange={e => setLinkDraft(e.target.value)} placeholder="Add a link (https://...)" disabled={!session}/>
@@ -214,8 +219,9 @@ export default function Home() {
               {imagePreview && <div className="image-preview-wrap"><img className="image-preview" src={imagePreview} alt="Selected photo preview"/><button type="button" className="remove-image" onClick={() => { setImageFile(null); setImagePreview(""); }}>Remove</button></div>}
             </div>
             <div className="composer-actions"><select value={category} onChange={e => setCategory(e.target.value)}>{categories.map(c => <option key={c}>{c}</option>)}</select><button className="primary" disabled={!session || busy || (!draft.trim() && !imageFile && !linkDraft.trim())}>{busy ? "Publishing..." : "Publish post"}</button></div>
-          </form>
-          <div className="section-heading"><div><h2>Community feed</h2><p>Latest conversations from members</p></div><button className="quiet" onClick={loadPosts}>Refresh</button></div>
+          </form>}
+          {view === "Explore" && <div className="section-heading"><div><h2>Latest community posts</h2><p>A quick look at what members are sharing</p></div><button className="quiet" onClick={loadPosts}>Refresh</button></div>}
+          {view !== "Explore" && <div className="section-heading"><div><h2>{view === "Discussions" ? "Topic discussions" : "Community feed"}</h2><p>{view === "Discussions" ? "Questions, ideas and helpful conversations" : "Latest updates from members"}</p></div><button className="quiet" onClick={loadPosts}>Refresh</button></div>}
           {visiblePosts.length === 0 ? <div className="empty"><b>No posts here yet</b><p>Be the first to start a conversation.</p></div> : visiblePosts.map(post => <article className="post" key={post.id}>
             <div className="post-meta"><span className="avatar">{(post.username || "M").slice(0,1).toUpperCase()}</span><div><b>{post.username}</b><small>{new Date(post.created_at).toLocaleString()} · {post.category}</small></div></div>
             {post.content && <p className="post-content">{post.content}</p>}
