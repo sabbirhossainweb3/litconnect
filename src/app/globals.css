@@ -157,3 +157,10 @@ html,body{background:#080b10;color:#e7e9ea}
 .dm-first{display:grid;gap:6px}.dm-first b{color:#e7e9ea;font-size:14px}
 .message-signin{display:inline-block;text-decoration:none;margin-top:12px}
 @media(max-width:760px){.profile-page,.messages-page{border:0}.profile-cover{height:155px}.profile-identity{padding:0 15px 16px}.profile-top,.messages-top{padding:10px 14px}.dm-layout{height:calc(100vh - 64px);grid-template-columns:112px minmax(0,1fr)}.dm-inbox-title{padding:12px 8px}.dm-inbox-title h1{font-size:15px}.dm-inbox-title small{display:none}.dm-person{padding:12px 7px;flex-direction:column;align-items:flex-start;gap:5px}.dm-person img,.dm-person .avatar{width:35px;height:35px;flex-basis:35px}.dm-person-copy small{max-width:90px}.dm-person-copy b{font-size:11px}.dm-person i{position:absolute;margin:0 0 0 80px}.dm-thread-head{padding:8px}.dm-thread-head .quiet{display:none}.dm-message-list{padding:10px}.dm-compose{padding:9px;gap:6px}.dm-compose .primary{min-width:58px;padding:9px}.dm-bubble{max-width:92%}}
+
+.member-link{text-decoration:none;color:inherit;transition:border-color .15s,background .15s}
+.member-link:hover{border-color:#8299ff;background:#111d30}
+.member-link small{font-size:10px;color:#aebcff}
+.profile-inline-link{color:#e7e9ea;text-decoration:none}
+.profile-inline-link:hover{color:#aebcff;text-decoration:underline}
+.profile-avatar-link{display:inline-flex;text-decoration:none}
