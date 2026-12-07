@@ -6,6 +6,11 @@ import { createClient, type Session } from "@supabase/supabase-js";
 type Post = { id: string; user_id: string; category: string; content: string; image_path?: string | null; nft_url?: string | null; created_at: string; username?: string; likes: number; comments: number; liked: boolean };
 type Comment = { id: string; post_id: string; parent_id: string | null; user_id: string; content: string; created_at: string; username?: string };
 type Message = { id: string; user_id: string; content: string; created_at: string; username?: string };
+type Eip1193Provider = { request: (args: { method: string; params?: unknown[] }) => Promise<any>; on?: (event: string, listener: (...args: any[]) => void) => void; removeListener?: (event: string, listener: (...args: any[]) => void) => void };
+declare global { interface Window { ethereum?: Eip1193Provider } }
+const LITEFORGE_CHAIN_ID = 4441;
+const LITEFORGE_CHAIN_HEX = "0x1159";
+
 
 const categories = ["General", "Litecoin", "LitVM", "Builders", "Discussion", "NFT Showcase", "Creator Zone", "Marketplace", "Help"];
 
@@ -37,7 +42,7 @@ export default function Home() {
   const [chat, setChat] = useState<Message[]>([]);
   const [chatDraft, setChatDraft] = useState("");
   const [roomId, setRoomId] = useState<string | null>(null);
-  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);\n  const [walletAddress, setWalletAddress] = useState("");\n  const [walletChainId, setWalletChainId] = useState<number | null>(null);\n  const [walletBusy, setWalletBusy] = useState(false);
 
   const loadPosts = useCallback(async () => {
     if (!db) return;
