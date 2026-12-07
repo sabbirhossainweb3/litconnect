@@ -42,7 +42,10 @@ export default function Home() {
   const [chat, setChat] = useState<Message[]>([]);
   const [chatDraft, setChatDraft] = useState("");
   const [roomId, setRoomId] = useState<string | null>(null);
-  const [unreadNotifications, setUnreadNotifications] = useState(0);\n  const [walletAddress, setWalletAddress] = useState("");\n  const [walletChainId, setWalletChainId] = useState<number | null>(null);\n  const [walletBusy, setWalletBusy] = useState(false);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [walletAddress, setWalletAddress] = useState("");
+  const [walletChainId, setWalletChainId] = useState<number | null>(null);
+  const [walletBusy, setWalletBusy] = useState(false);
 
   const loadPosts = useCallback(async () => {
     if (!db) return;
