@@ -1,22 +1,191 @@
 "use client";
-import { useCallback,useEffect,useMemo,useState, type FormEvent } from "react";
-import { createClient } from "@supabase/supabase-js";
 
-export default function Home(){
- const db=useMemo(()=>{const u=process.env.NEXT_PUBLIC_SUPABASE_URL;const k=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;return u&&k?createClient(u,k):null},[]);
- const [session,setSession]=useState<any>(null);
- const [posts,setPosts]=useState<any[]>([]);
- const [email,setEmail]=useState(""); const [authOpen,setAuthOpen]=useState(false); const [authMsg,setAuthMsg]=useState("");
- const [draft,setDraft]=useState(""); const [category,setCategory]=useState("General"); const [busy,setBusy]=useState(false);
- const [filter,setFilter]=useState("For you"); const [view,setView]=useState("Home");
- const [commentsFor,setCommentsFor]=useState<string|null>(null); const [comments,setComments]=useState<any[]>([]); const [commentDraft,setCommentDraft]=useState("");
- const [chat,setChat]=useState<any[]>([]); const [chatDraft,setChatDraft]=useState(""); const [notice,setNotice]=useState("");
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { createClient, type Session } from "@supabase/supabase-js";
 
- const refresh=useCallback(async()=>{
-  if(!db)return;
-  const {data,error}=await db.from("posts").select("id,user_id,category,content,created_at").eq("is_hidden",false).order("created_at",{ascending:false}).limit(50);
-  if(error){setNotice(error.message);return}
-  const rows=data||[];
-  const ids=rows.map((p:any)=>p.id);
-  const [likes,comments]=ids.length?await Promise.all([
-   db.from("post_likes").select("post_id,user_id").in("��󞀀
+type Post = { id: string; user_id: string; category: string; content: string; created_at: string; username?: string; likes: number; comments: number; liked: boolean };
+type Comment = { id: string; user_id: string; content: string; created_at: string; username?: string };
+type Message = { id: string; user_id: string; content: string; created_at: string; username?: string };
+
+const categories = ["General", "Litecoin", "LitVM", "Builders", "Discussion", "NFT Showcase", "Creator Zone", "Marketplace", "Help"];
+
+export default function Home() {
+  const db = useMemo(() => {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    return url && key ? createClient(url, key) : null;
+  }, []);
+  const [session, setSession] = useState<Session | null>(null);
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [members, setMembers] = useState<any[]>([]);
+  const [email, setEmail] = useState("");
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMessage, setAuthMessage] = useState("");
+  const [draft, setDraft] = useState("");
+  const [category, setCategory] = useState("General");
+  const [busy, setBusy] = useState(false);
+  const [view, setView] = useState("Home");
+  const [filter, setFilter] = useState("For you");
+  const [notice, setNotice] = useState("");
+  const [commentsFor, setCommentsFor] = useState<string | null>(null);
+  const [comments, setComments] = useState<Comment[]>([]);
+  const [commentDraft, setCommentDraft] = useState("");
+  const [chat, setChat] = useState<Message[]>([]);
+  const [chatDraft, setChatDraft] = useState("");
+  const [roomId, setRoomId] = useState<string | null>(null);
+
+  const loadPosts = useCallback(async () => {
+    if (!db) return;
+    const { data, error } = await db.from("posts").select("id,user_id,category,content,created_at").eq("is_hidden", false).order("created_at", { ascending: false }).limit(60);
+    if (error) { setNotice(error.message); return; }
+    const rows = data || [];
+    const ids = rows.map((p: any) => p.id);
+    const userIds = Array.from(new Set(rows.map((p: any) => p.user_id)));
+    const [likesResult, commentsResult, profilesResult] = await Promise.all([
+      ids.length ? db.from("post_likes").select("post_id,user_id").in("post_id", ids) : Promise.resolve({ data: [], error: null } as any),
+      ids.length ? db.from("comments").select("post_id").in("post_id", ids) : Promise.resolve({ data: [], error: null } as any),
+      userIds.length ? db.from("profiles").select("id,username").in("id", userIds) : Promise.resolve({ data: [], error: null } as any)
+    ]);
+    const profileMap = new Map((profilesResult.data || []).map((p: any) => [p.id, p.username]));
+    setPosts(rows.map((p: any) => ({
+      ...p,
+      username: profileMap.get(p.user_id) || "Community member",
+      likes: (likesResult.data || []).filter((l: any) => l.post_id === p.id).length,
+      comments: (commentsResult.data || []).filter((c: any) => c.post_id === p.id).length,
+      liked: (likesResult.data || []).some((l: any) => l.post_id === p.id && l.user_id === session?.user.id)
+    })));
+  }, [db, session?.user.id]);
+
+  const loadMembers = useCallback(async () => {
+    if (!db) return;
+    const { data, error } = await db.from("profiles").select("id,username,bio,avatar_url,created_at").order("created_at", { ascending: false }).limit(40);
+    if (error) setNotice(error.message); else setMembers(data || []);
+  }, [db]);
+
+  const loadChat = useCallback(async () => {
+    if (!db) return;
+    const { data: room, error: roomError } = await db.from("chat_rooms").select("id").eq("slug", "general").maybeSingle();
+    if (roomError || !room) { setNotice(roomError?.message || "General chat room is not set up yet."); return; }
+    setRoomId(room.id);
+    const { data, error } = await db.from("chat_messages").select("id,user_id,content,created_at").eq("room_id", room.id).order("created_at", { ascending: true }).limit(100);
+    if (error) { setNotice(error.message); return; }
+    const userIds = Array.from(new Set((data || []).map((m: any) => m.user_id)));
+    const { data: profiles } = userIds.length ? await db.from("profiles").select("id,username").in("id", userIds) : { data: [] as any[] };
+    const names = new Map((profiles || []).map((p: any) => [p.id, p.username]));
+    setChat((data || []).map((m: any) => ({ ...m, username: names.get(m.user_id) || "Member" })));
+  }, [db]);
+
+  useEffect(() => {
+    if (!db) return;
+    db.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data: listener } = db.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      if (nextSession?.user) {
+        db.from("profiles").upsert({ id: nextSession.user.id, username: nextSession.user.email?.split("@")[0] || "Creator" }, { onConflict: "id", ignoreDuplicates: true }).then(() => {});
+      }
+    });
+    return () => listener.subscription.unsubscribe();
+  }, [db]);
+
+  useEffect(() => { loadPosts(); }, [loadPosts]);
+  useEffect(() => { if (view === "Members" || view === "Leaderboard") loadMembers(); if (view === "Live Chat") loadChat(); }, [view, loadMembers, loadChat]);
+
+  async function signIn(event: FormEvent) {
+    event.preventDefault();
+    if (!db || !email.trim()) return;
+    setBusy(true); setAuthMessage("");
+    const { error } = await db.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: window.location.origin } });
+    setBusy(false);
+    setAuthMessage(error ? error.message : "Magic link sent. Check your email inbox.");
+  }
+
+  async function publish(event: FormEvent) {
+    event.preventDefault();
+    if (!db || !session || !draft.trim()) return;
+    setBusy(true);
+    const { error } = await db.from("posts").insert({ user_id: session.user.id, category, content: draft.trim() });
+    setBusy(false);
+    if (error) setNotice(error.message); else { setDraft(""); setNotice("Your post is live."); await loadPosts(); }
+  }
+
+  async function toggleLike(post: Post) {
+    if (!db || !session) { setAuthOpen(true); return; }
+    const result = post.liked
+      ? await db.from("post_likes").delete().eq("post_id", post.id).eq("user_id", session.user.id)
+      : await db.from("post_likes").insert({ post_id: post.id, user_id: session.user.id });
+    if (result.error) setNotice(result.error.message); else await loadPosts();
+  }
+
+  async function openComments(postId: string) {
+    if (!db) return;
+    setCommentsFor(postId); setCommentDraft("");
+    const { data, error } = await db.from("comments").select("id,user_id,content,created_at").eq("post_id", postId).order("created_at", { ascending: true });
+    if (error) { setNotice(error.message); return; }
+    const ids = Array.from(new Set((data || []).map((c: any) => c.user_id)));
+    const { data: profiles } = ids.length ? await db.from("profiles").select("id,username").in("id", ids) : { data: [] as any[] };
+    const names = new Map((profiles || []).map((p: any) => [p.id, p.username]));
+    setComments((data || []).map((c: any) => ({ ...c, username: names.get(c.user_id) || "Member" })));
+  }
+
+  async function sendComment(event: FormEvent) {
+    event.preventDefault();
+    if (!db || !session || !commentsFor || !commentDraft.trim()) { if (!session) setAuthOpen(true); return; }
+    const { error } = await db.from("comments").insert({ post_id: commentsFor, user_id: session.user.id, content: commentDraft.trim() });
+    if (error) setNotice(error.message); else { setCommentDraft(""); await openComments(commentsFor); await loadPosts(); }
+  }
+
+  async function sendChat(event: FormEvent) {
+    event.preventDefault();
+    if (!db || !session || !roomId || !chatDraft.trim()) { if (!session) setAuthOpen(true); return; }
+    const { error } = await db.from("chat_messages").insert({ room_id: roomId, user_id: session.user.id, content: chatDraft.trim() });
+    if (error) setNotice(error.message); else { setChatDraft(""); await loadChat(); }
+  }
+
+  const visiblePosts = posts.filter(p => filter === "For you" || p.category.toLowerCase() === filter.toLowerCase());
+  const title = view === "Discussions" ? "Discussions" : view;
+
+  return (
+    <main className="shell">
+      <aside className="sidebar">
+        <a className="brand" href="#"><span className="brandmark">L</span><span>Lit<span>Connect</span></span></a>
+        <div className="welcome"><b>Connect. Discuss. Build.</b><small>Litecoin and LitVM community</small></div>
+        <p className="label">COMMUNITY</p>
+        {["Home", "Explore", "Discussions", "Live Chat", "Members", "Leaderboard"].map(item => <button key={item} className={view === item ? "nav active" : "nav"} onClick={() => setView(item)}>{item}</button>)}
+        <div className="sidebar-bottom">
+          {session ? <><small className="muted">Signed in as</small><b className="user-email">{session.user.email}</b><button className="outline full" onClick={() => db?.auth.signOut()}>Sign out</button></> : <button className="primary full" onClick={() => setAuthOpen(true)}>Sign in / Join</button>}
+          <small className="muted">Built for Litecoin and LitVM builders.</small>
+        </div>
+      </aside>
+
+      <section className="maincol">
+        <header className="topbar"><div><span className="eyebrow">LITCOIN COMMUNITY</span><h1>{title}</h1></div><button className="primary" onClick={() => session ? document.getElementById("composer")?.scrollIntoView({ behavior: "smooth" }) : setAuthOpen(true)}>{session ? "Create post" : "Join community"}</button></header>
+        {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")}>Dismiss</button></div>}
+
+        {(view === "Home" || view === "Explore" || view === "Discussions") && <>
+          <div className="hero"><span className="eyebrow">ONE COMMUNITY. MANY BUILDERS.</span><h2>Ideas grow stronger<br/>when we build together.</h2><p>Share updates, ask questions, discover projects and support the Litecoin ecosystem.</p></div>
+          <div className="feed-tabs">{["For you", ...categories].map(item => <button key={item} className={filter === item ? "tab selected" : "tab"} onClick={() => setFilter(item)}>{item}</button>)}</div>
+          <form id="composer" className="composer" onSubmit={publish}>
+            <div className="composer-head"><b>Share with the community</b><span>{session ? "Posting as a member" : "Sign in to publish"}</span></div>
+            <textarea value={draft} onChange={e => setDraft(e.target.value)} placeholder="What are you building or thinking about?" maxLength={3000} disabled={!session}/>
+            <div className="composer-actions"><select value={category} onChange={e => setCategory(e.target.value)}>{categories.map(c => <option key={c}>{c}</option>)}</select><button className="primary" disabled={!session || busy || !draft.trim()}>{busy ? "Publishing..." : "Publish post"}</button></div>
+          </form>
+          <div className="section-heading"><div><h2>Community feed</h2><p>Latest conversations from members</p></div><button className="quiet" onClick={loadPosts}>Refresh</button></div>
+          {visiblePosts.length === 0 ? <div className="empty"><b>No posts here yet</b><p>Be the first to start a conversation.</p></div> : visiblePosts.map(post => <article className="post" key={post.id}>
+            <div className="post-meta"><span className="avatar">{(post.username || "M").slice(0,1).toUpperCase()}</span><div><b>{post.username}</b><small>{new Date(post.created_at).toLocaleString()} · {post.category}</small></div></div>
+            <p className="post-content">{post.content}</p>
+            <div className="post-actions"><button className={post.liked ? "action liked" : "action"} onClick={() => toggleLike(post)}>{post.liked ? "Liked" : "Like"} · {post.likes}</button><button className="action" onClick={() => openComments(post.id)}>Comment · {post.comments}</button></div>
+          </article>)}
+        </>}
+
+        {view === "Members" && <><div className="section-heading"><div><h2>Community members</h2><p>People building and supporting the ecosystem</p></div><button className="quiet" onClick={loadMembers}>Refresh</button></div><div className="member-grid">{members.map(m => <div className="member" key={m.id}><span className="avatar">{(m.username || "M").slice(0,1).toUpperCase()}</span><b>{m.username}</b><p>{m.bio || "Litecoin community member"}</p></div>)}</div></>}
+        {view === "Leaderboard" && <><div className="section-heading"><div><h2>Community leaderboard</h2><p>Member directory from the LitConnect profile database</p></div></div><div className="member-grid">{members.map((m,i) => <div className="member rank" key={m.id}><span className="rank-number">#{i+1}</span><span className="avatar">{(m.username || "M").slice(0,1).toUpperCase()}</span><b>{m.username}</b><p>{m.bio || "Community member"}</p></div>)}</div></>}
+        {view === "Live Chat" && <><div className="section-heading"><div><h2>General chat</h2><p>Talk with other Litecoin and LitVM community members</p></div><button className="quiet" onClick={loadChat}>Refresh</button></div><div className="chat-box">{chat.length ? chat.map(m => <div className="chat-message" key={m.id}><b>{m.username}</b><small>{new Date(m.created_at).toLocaleString()}</small><p>{m.content}</p></div>) : <div className="empty">No messages yet. Start the conversation.</div>}</div><form className="chat-form" onSubmit={sendChat}><input value={chatDraft} onChange={e => setChatDraft(e.target.value)} placeholder={session ? "Write a message..." : "Sign in to chat"} disabled={!session}/><button className="primary" disabled={!session || !chatDraft.trim()}>Send</button></form></>}
+      </section>
+
+      <aside className="rightbar"><div className="rightcard"><span className="eyebrow">ABOUT LITCONNECT</span><h3>A home for Litecoin builders.</h3><p>Connect with creators, contributors and curious minds across Litecoin and LitVM.</p></div><div className="rightcard"><span className="eyebrow">COMMUNITY GUIDELINES</span><ul><li>Be respectful and constructive.</li><li>Share real updates and useful ideas.</li><li>Help newcomers find their way.</li><li>Never share wallet seed phrases.</li></ul></div><div className="rightcard stats"><b>{posts.length}</b><span>recent public posts</span><b>{members.length}</b><span>profiles loaded</span></div><small className="muted">LitConnect · Connect. Discuss. Build. Support.</small></aside>
+
+      {authOpen && <div className="modal-backdrop" onClick={() => setAuthOpen(false)}><div className="modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={() => setAuthOpen(false)}>Close</button><span className="eyebrow">WELCOME TO LITCONNECT</span><h2>Join the conversation.</h2><p>Enter your email and we will send you a secure sign-in link.</p><form onSubmit={signIn}><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required/><button className="primary full" disabled={busy}>{busy ? "Sending..." : "Send magic link"}</button></form>{authMessage && <p className="form-message">{authMessage}</p>}</div></div>}
+      {commentsFor && <div className="modal-backdrop" onClick={() => setCommentsFor(null)}><div className="modal comments-modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={() => setCommentsFor(null)}>Close</button><h2>Comments</h2><div className="comment-list">{comments.map(c => <div className="comment" key={c.id}><b>{c.username}</b><small>{new Date(c.created_at).toLocaleString()}</small><p>{c.content}</p></div>)}</div><form className="chat-form" onSubmit={sendComment}><input value={commentDraft} onChange={e => setCommentDraft(e.target.value)} placeholder={session ? "Write a comment..." : "Sign in to comment"} disabled={!session}/><button className="primary" disabled={!session || !commentDraft.trim()}>Send</button></form></div></div>}
+    </main>
+  );
+}
