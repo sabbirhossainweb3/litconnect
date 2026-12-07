@@ -177,7 +177,7 @@ export default function Home() {
   const discussionCategories = ["Discussion", "Help", "General", "Builders", "Litecoin", "LitVM"];
   const visiblePosts = view === "Discussions"
     ? posts.filter(p => discussionCategories.includes(p.category) && (filter === "For you" || p.category.toLowerCase() === filter.toLowerCase()))
-    : view === "Explore" ? posts.slice(0, 8) : posts;
+    : view === "Explore" ? posts.slice(0, 8) : posts.filter(p => filter === "For you" || p.category.toLowerCase() === filter.toLowerCase());
   const title = view === "Discussions" ? "Discussions" : view;
 
   return (
