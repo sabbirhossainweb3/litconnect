@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { createClient, type Session } from "@supabase/supabase-js";
 
 type Post = { id: string; user_id: string; category: string; content: string; image_path?: string | null; nft_url?: string | null; created_at: string; username?: string; likes: number; comments: number; liked: boolean };
-type Comment = { id: string; user_id: string; content: string; created_at: string; username?: string };
+type Comment = { id: string; post_id: string; parent_id: string | null; user_id: string; content: string; created_at: string; username?: string };
 type Message = { id: string; user_id: string; content: string; created_at: string; username?: string };
 
 const categories = ["General", "Litecoin", "LitVM", "Builders", "Discussion", "NFT Showcase", "Creator Zone", "Marketplace", "Help"];
@@ -33,6 +33,7 @@ export default function Home() {
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentDraft, setCommentDraft] = useState("");
+  const [replyTo, setReplyTo] = useState<string | null>(null);
   const [chat, setChat] = useState<Message[]>([]);
   const [chatDraft, setChatDraft] = useState("");
   const [roomId, setRoomId] = useState<string | null>(null);
@@ -46,7 +47,7 @@ export default function Home() {
     const userIds = Array.from(new Set(rows.map((p: any) => p.user_id)));
     const [likesResult, commentsResult, profilesResult] = await Promise.all([
       ids.length ? db.from("post_likes").select("post_id,user_id").in("post_id", ids) : Promise.resolve({ data: [], error: null } as any),
-      ids.length ? db.from("comments").select("post_id").in("post_id", ids) : Promise.resolve({ data: [], error: null } as any),
+      ids.length ? db.from("comments").select("post_id").is("parent_id", null).in("post_id", ids) : Promise.resolve({ data: [], error: null } as any),
       userIds.length ? db.from("profiles").select("id,username").in("id", userIds) : Promise.resolve({ data: [], error: null } as any)
     ]);
     const profileMap = new Map((profilesResult.data || []).map((p: any) => [p.id, p.username]));
@@ -151,8 +152,8 @@ export default function Home() {
 
   async function openComments(postId: string) {
     if (!db) return;
-    setCommentsFor(postId); setCommentDraft("");
-    const { data, error } = await db.from("comments").select("id,user_id,content,created_at").eq("post_id", postId).order("created_at", { ascending: true });
+    setCommentsFor(postId); setCommentDraft(""); setReplyTo(null);
+    const { data, error } = await db.from("comments").select("id,post_id,parent_id,user_id,content,created_at").eq("post_id", postId).order("created_at", { ascending: true });
     if (error) { setNotice(error.message); return; }
     const ids = Array.from(new Set((data || []).map((c: any) => c.user_id)));
     const { data: profiles } = ids.length ? await db.from("profiles").select("id,username").in("id", ids) : { data: [] as any[] };
@@ -163,8 +164,8 @@ export default function Home() {
   async function sendComment(event: FormEvent) {
     event.preventDefault();
     if (!db || !session || !commentsFor || !commentDraft.trim()) { if (!session) setAuthOpen(true); return; }
-    const { error } = await db.from("comments").insert({ post_id: commentsFor, user_id: session.user.id, content: commentDraft.trim() });
-    if (error) setNotice(error.message); else { setCommentDraft(""); await openComments(commentsFor); await loadPosts(); }
+    const { error } = await db.from("comments").insert({ post_id: commentsFor, user_id: session.user.id, parent_id: replyTo, content: commentDraft.trim() });
+    if (error) setNotice(error.message); else { setCommentDraft(""); setReplyTo(null); await openComments(commentsFor); await loadPosts(); }
   }
 
   async function sendChat(event: FormEvent) {
@@ -239,7 +240,7 @@ export default function Home() {
       <aside className="rightbar"><div className="rightcard"><span className="eyebrow">ABOUT LITCONNECT</span><h3>A home for Litecoin builders.</h3><p>Connect with creators, contributors and curious minds across Litecoin and LitVM.</p></div><div className="rightcard"><span className="eyebrow">COMMUNITY GUIDELINES</span><ul><li>Be respectful and constructive.</li><li>Share real updates and useful ideas.</li><li>Help newcomers find their way.</li><li>Never share wallet seed phrases.</li></ul></div><div className="rightcard stats"><b>{posts.length}</b><span>recent public posts</span><b>{members.length}</b><span>profiles loaded</span></div><small className="muted">LitConnect · Connect. Discuss. Build. Support.</small></aside>
 
       {authOpen && <div className="modal-backdrop" onClick={() => setAuthOpen(false)}><div className="modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={() => setAuthOpen(false)}>Close</button><span className="eyebrow">WELCOME TO LITCONNECT</span><h2>Join the conversation.</h2><p>Enter your email and we will send you a secure sign-in link.</p><form onSubmit={signIn}><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required/><button className="primary full" disabled={busy}>{busy ? "Sending..." : "Send magic link"}</button></form>{authMessage && <p className="form-message">{authMessage}</p>}</div></div>}
-      {commentsFor && <div className="modal-backdrop" onClick={() => setCommentsFor(null)}><div className="modal comments-modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={() => setCommentsFor(null)}>Close</button><h2>Comments</h2><div className="comment-list">{comments.map(c => <div className="comment" key={c.id}><b>{c.username}</b><small>{new Date(c.created_at).toLocaleString()}</small><p>{c.content}</p></div>)}</div><form className="chat-form" onSubmit={sendComment}><input value={commentDraft} onChange={e => setCommentDraft(e.target.value)} placeholder={session ? "Write a comment..." : "Sign in to comment"} disabled={!session}/><button className="primary" disabled={!session || !commentDraft.trim()}>Send</button></form></div></div>}
+      {commentsFor && <div className="modal-backdrop" onClick={() => setCommentsFor(null)}><div className="modal comments-modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={() => setCommentsFor(null)}>Close</button><h2>Comments</h2><div className="comment-list">{comments.filter(c => !c.parent_id).map(c => <div className="comment" key={c.id}><b>{c.username}</b><small>{new Date(c.created_at).toLocaleString()}</small><p>{c.content}</p><button type="button" className="reply-button" onClick={() => { if (!session) { setAuthOpen(true); return; } setReplyTo(c.id); setCommentDraft(""); }}>↳ Reply</button>{comments.filter(r => r.parent_id === c.id).map(r => <div className="comment-reply" key={r.id}><b>{r.username}</b><small>{new Date(r.created_at).toLocaleString()}</small><p>{r.content}</p></div>)}</div>)}</div><form className="chat-form" onSubmit={sendComment}><input value={commentDraft} onChange={e => setCommentDraft(e.target.value)} placeholder={replyTo ? "Write a reply..." : "Write a comment..."} disabled={!session}/><button className="primary" disabled={!session || !commentDraft.trim()}>{replyTo ? "Reply" : "Send"}</button></form>{replyTo && <button className="quiet cancel-reply" onClick={() => setReplyTo(null)}>Cancel reply</button>}</div></div>}
     </main>
   );
 }
