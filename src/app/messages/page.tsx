@@ -36,8 +36,10 @@ export default function MessagesPage(){
 
   const loadThread=useCallback(async(id:string)=>{
     if(!db||!session?.user.id||!id)return;
-    const {data:person}=await db.from("profiles").select("id,username,display_name,avatar_url").eq("id",id).maybeSingle();
-    setSelectedProfile(person as Profile|null);
+    setSelectedProfile({id,username:"member",display_name:"Loading member...",avatar_url:null});
+    const {data:person,error:profileError}=await db.from("profiles").select("id,username,display_name,avatar_url").eq("id",id).maybeSingle();
+    if(profileError)setNotice("Could not load member profile: "+profileError.message);
+    setSelectedProfile((person as Profile|null)||{id,username:"member",display_name:"LitConnect member",avatar_url:null});
     const {data,error}=await db.from("dm_messages").select("id,sender_id,recipient_id,content,created_at,read_at")
       .or(`and(sender_id.eq.${session.user.id},recipient_id.eq.${id}),and(sender_id.eq.${id},recipient_id.eq.${session.user.id})`)
       .order("created_at",{ascending:true}).limit(300);
@@ -96,7 +98,7 @@ export default function MessagesPage(){
         {conversations.length?conversations.map(c=><button className={selectedId===c.profile.id?"dm-person selected":"dm-person"} key={c.profile.id} onClick={()=>openConversation(c.profile.id)}>{c.profile.avatar_url?<img src={c.profile.avatar_url} alt=""/>:<span className="avatar">{(c.profile.display_name||c.profile.username||"M").slice(0,1).toUpperCase()}</span>}<span className="dm-person-copy"><b>{c.profile.display_name||c.profile.username}</b><small>{c.last.content}</small></span>{c.unread>0&&<i>{c.unread}</i>}</button>):<div className="dm-empty">No conversations yet.<br/>Visit a member profile and tap Message.</div>}
       </aside>
       <section className="dm-thread">
-        {selectedId&&selectedProfile?<><header className="dm-thread-head"><a href={`/profile/${selectedProfile.id}`}>{selectedProfile.avatar_url?<img src={selectedProfile.avatar_url} alt=""/>:<span className="avatar">{(selectedProfile.display_name||selectedProfile.username||"M").slice(0,1).toUpperCase()}</span>}</a><div><b>{selectedProfile.display_name||selectedProfile.username}</b><small>@{selectedProfile.username}</small></div><a className="quiet" href={`/profile/${selectedProfile.id}`}>View profile</a></header>
+        {selectedId?<><header className="dm-thread-head"><a href={`/profile/${selectedProfile.id}`}>{selectedProfile.avatar_url?<img src={selectedProfile.avatar_url} alt=""/>:<span className="avatar">{(selectedProfile.display_name||selectedProfile.username||"M").slice(0,1).toUpperCase()}</span>}</a><div><b>{selectedProfile.display_name||selectedProfile.username}</b><small>@{selectedProfile.username}</small></div><a className="quiet" href={`/profile/${selectedProfile.id}`}>View profile</a></header>
           <div className="dm-message-list">{messages.length?messages.map(m=><div className={m.sender_id===session.user.id?"dm-bubble mine":"dm-bubble"} key={m.id}><p>{m.content}</p><small>{new Date(m.created_at).toLocaleString()}</small></div>):<div className="dm-first"><b>Start a conversation</b><span>Send a private message to {selectedProfile.display_name||selectedProfile.username}.</span></div>}</div>
           <form className="dm-compose" onSubmit={sendMessage}><textarea value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Write a private message..." maxLength={4000}/><button className="primary" disabled={!draft.trim()||busy}>{busy?"Sending...":"Send"}</button></form>
         </>:<div className="dm-welcome"><span className="dm-icon">✉</span><h2>Select a conversation</h2><p>Choose a member from your inbox, or open any profile and press Message.</p></div>}
