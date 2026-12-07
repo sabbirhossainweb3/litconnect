@@ -142,6 +142,27 @@ export default function Home() {
     }
   }
 
+  async function sharePost(post: Post) {
+    const url = `${window.location.origin}${window.location.pathname}#post-${post.id}`;
+    const shareData = {
+      title: `Post by ${post.username || "LitConnect member"} on LitConnect`,
+      text: post.content?.slice(0, 220) || "Check out this post on LitConnect.",
+      url
+    };
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        setNotice("Post link copied. Share it anywhere.");
+      } else {
+        window.prompt("Copy this post link:", url);
+      }
+    } catch (error: any) {
+      if (error?.name !== "AbortError") setNotice("Could not share this post. Please try again.");
+    }
+  }
+
   async function toggleLike(post: Post) {
     if (!db || !session) { setAuthOpen(true); return; }
     const result = post.liked
@@ -223,12 +244,12 @@ export default function Home() {
           </form>}
           {view === "Explore" && <div className="section-heading"><div><h2>Latest community posts</h2><p>A quick look at what members are sharing</p></div><button className="quiet" onClick={loadPosts}>Refresh</button></div>}
           {view !== "Explore" && <div className="section-heading"><div><h2>{view === "Discussions" ? "Topic discussions" : "Community feed"}</h2><p>{view === "Discussions" ? "Questions, ideas and helpful conversations" : "Latest updates from members"}</p></div><button className="quiet" onClick={loadPosts}>Refresh</button></div>}
-          {visiblePosts.length === 0 ? <div className="empty"><b>No posts here yet</b><p>Be the first to start a conversation.</p></div> : visiblePosts.map(post => <article className="post" key={post.id}>
+          {visiblePosts.length === 0 ? <div className="empty"><b>No posts here yet</b><p>Be the first to start a conversation.</p></div> : visiblePosts.map(post => <article className="post" id={`post-${post.id}`} key={post.id}>
             <div className="post-meta"><span className="avatar">{(post.username || "M").slice(0,1).toUpperCase()}</span><div><b>{post.username}</b><small>{new Date(post.created_at).toLocaleString()} · {post.category}</small></div></div>
             {post.content && <p className="post-content">{post.content}</p>}
             {post.image_path && <a className="post-image-link" href={post.image_path} target="_blank" rel="noreferrer"><img className="post-image" src={post.image_path} alt="Photo attached to community post" loading="lazy"/></a>}
             {post.nft_url && <a className="post-link" href={post.nft_url} target="_blank" rel="noopener noreferrer">↗ Open shared link</a>}
-            <div className="post-actions"><button className={post.liked ? "action liked" : "action"} onClick={() => toggleLike(post)}>{post.liked ? "Liked" : "Like"} · {post.likes}</button><button className="action" onClick={() => openComments(post.id)}>Comment · {post.comments}</button></div>
+            <div className="post-actions"><button className={post.liked ? "action liked" : "action"} onClick={() => toggleLike(post)}>{post.liked ? "♥ Liked" : "♡ Like"} · {post.likes}</button><button className="action" onClick={() => openComments(post.id)}>💬 Reply · {post.comments}</button><button className="action" onClick={() => sharePost(post)}>↗ Share</button></div>
           </article>)}
         </>}
 
