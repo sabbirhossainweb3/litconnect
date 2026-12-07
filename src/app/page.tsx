@@ -91,7 +91,7 @@ export default function Home() {
   }, [db]);
 
   useEffect(() => { loadPosts(); }, [loadPosts]);
-  useEffect(() => { if (view === "Members" || view === "Leaderboard") loadMembers(); if (view === "Live Chat") loadChat(); }, [view, loadMembers, loadChat]);
+  useEffect(() => { if (view === "Members" || view === "Leaderboard" || view === "Explore") loadMembers(); if (view === "Live Chat") loadChat(); }, [view, loadMembers, loadChat]);
 
   async function signIn(event: FormEvent) {
     event.preventDefault();
