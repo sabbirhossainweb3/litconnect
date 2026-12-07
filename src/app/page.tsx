@@ -212,6 +212,60 @@ export default function Home() {
     if (error) setNotice(error.message); else { setChatDraft(""); await loadChat(); }
   }
 
+  useEffect(() => {
+    if (!window.ethereum) return;
+    const syncWallet = async () => {
+      try {
+        const accounts = await window.ethereum?.request({ method: "eth_accounts" });
+        const chain = await window.ethereum?.request({ method: "eth_chainId" });
+        setWalletAddress(Array.isArray(accounts) && accounts[0] ? accounts[0] : "");
+        setWalletChainId(chain ? Number.parseInt(String(chain), 16) : null);
+      } catch { /* Wallet is optional; ignore silent detection errors. */ }
+    };
+    const onAccounts = (accounts: string[]) => setWalletAddress(accounts?.[0] || "");
+    const onChain = (chain: string) => setWalletChainId(Number.parseInt(chain, 16));
+    syncWallet();
+    window.ethereum.on?.("accountsChanged", onAccounts);
+    window.ethereum.on?.("chainChanged", onChain);
+    return () => {
+      window.ethereum?.removeListener?.("accountsChanged", onAccounts);
+      window.ethereum?.removeListener?.("chainChanged", onChain);
+    };
+  }, []);
+
+  async function connectWallet() {
+    if (!window.ethereum) {
+      setNotice("No EVM wallet detected. Install MetaMask or a compatible browser wallet, then refresh.");
+      return;
+    }
+    setWalletBusy(true);
+    try {
+      const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+      const chain = await window.ethereum.request({ method: "eth_chainId" });
+      setWalletAddress(accounts?.[0] || "");
+      setWalletChainId(chain ? Number.parseInt(String(chain), 16) : null);
+      setNotice(accounts?.[0] ? "EVM wallet connected." : "No wallet account was selected.");
+    } catch (error: any) {
+      setNotice(error?.message || "Wallet connection was cancelled or failed.");
+    } finally { setWalletBusy(false); }
+  }
+
+  async function switchToLiteForge() {
+    if (!window.ethereum) return;
+    setWalletBusy(true);
+    try {
+      await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x1159" }] });
+      setWalletChainId(4441);
+    } catch (error: any) {
+      if (error?.code === 4902) {
+        try {
+          await window.ethereum.request({ method: "wallet_addEthereumChain", params: [{ chainId: "0x1159", chainName: "LiteForge Testnet", nativeCurrency: { name: "zkLTC", symbol: "zkLTC", decimals: 18 }, rpcUrls: ["https://testnet.liteforge.zeeve.net"], blockExplorerUrls: ["https://explorer.testnet.liteforge.zeeve.net"] }] });
+          setWalletChainId(4441);
+        } catch (addError: any) { setNotice(addError?.message || "Could not add LiteForge Testnet."); }
+      } else { setNotice(error?.message || "Could not switch network."); }
+    } finally { setWalletBusy(false); }
+  }
+
   const discussionCategories = ["Discussion", "Help", "General", "Builders", "Litecoin", "LitVM"];
   const visiblePosts = view === "Discussions"
     ? posts.filter(p => discussionCategories.includes(p.category) && (filter === "For you" || p.category.toLowerCase() === filter.toLowerCase()))
@@ -228,6 +282,15 @@ export default function Home() {
         <a className="nav" href="/messages">Chat</a>
         {session && <a className="nav notification-nav" href="/notifications">Notifications {unreadNotifications > 0 && <span className="notification-count">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>}</a>}
         <div className="sidebar-bottom">
+          <div className="wallet-panel" style={{border:"1px solid #263449",borderRadius:14,padding:12,marginBottom:12,background:"#101b2b"}}>
+            <b style={{display:"block",fontSize:13,marginBottom:8}}>EVM Wallet</b>
+            {walletAddress ? <>
+              <div style={{fontSize:12,wordBreak:"break-all",color:"#b9c7dc",marginBottom:8}}>{walletAddress.slice(0,8)}…{walletAddress.slice(-6)}</div>
+              <button className="primary full" disabled={walletBusy} onClick={() => navigator.clipboard?.writeText(walletAddress)}>Copy address</button>
+              {walletChainId !== 4441 && <button className="nav" style={{marginTop:6,width:"100%",textAlign:"center"}} disabled={walletBusy} onClick={switchToLiteForge}>Switch to LiteForge Testnet</button>}
+              {walletChainId === 4441 && <small style={{display:"block",color:"#8ee0b0",marginTop:6}}>Connected · LiteForge Testnet</small>}
+            </> : <button className="primary full" disabled={walletBusy} onClick={connectWallet}>{walletBusy ? "Connecting..." : "Connect EVM Wallet"}</button>}
+          </div>
           {session ? <a className="nav" href={"/profile/" + session.user.id}>My profile</a> : <button className="primary full" onClick={() => setAuthOpen(true)}>Sign in / Join</button>}
           <small className="muted">Built for Litecoin and LitVM builders.</small>
         </div>
@@ -276,7 +339,7 @@ export default function Home() {
 
       <aside className="rightbar"><div className="right-search"><span>⌕</span><input aria-label="Search topics" placeholder="Search LitConnect" onKeyDown={e => { if (e.key === "Enter") { const q = (e.currentTarget.value || "").trim(); const match = categories.find(t => t.toLowerCase().includes(q.toLowerCase())); if (match) { setFilter(match); setView("Discussions"); } } }}/></div><div className="rightcard trend-card"><span className="eyebrow">WHAT’S HAPPENING</span><h3>Explore the community</h3>{["Litecoin","LitVM","Builders","NFT Showcase","Discussion"].map((topic,i) => <button className="trend-item" key={topic} onClick={() => { setFilter(topic); setView("Discussions"); }}><small>Community topic · {i+1}</small><b>{topic}</b><span>Explore conversations ↗</span></button>)}</div><div className="rightcard"><span className="eyebrow">ABOUT LITCONNECT</span><h3>Connect. Discuss. Build.</h3><p>A community space for Litecoin and LitVM creators, contributors and curious minds.</p></div><small className="muted">Be respectful. Never share wallet seed phrases.</small></aside>
 
-      {authOpen && <div className="modal-backdrop" onClick={() => setAuthOpen(false)}><div className="modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={() => setAuthOpen(false)}>Close</button><span className="eyebrow">WELCOME TO LITCONNECT</span><h2>Join the conversation.</h2><p>Enter your email and we will send you a secure sign-in link.</p><form onSubmit={signIn}><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required/><button className="primary full" disabled={busy}>{busy ? "Sending..." : "Send magic link"}</button></form>{authMessage && <p className="form-message">{authMessage}</p>}</div></div>}
+      {authOpen && <div className="modal-backdrop" onClick={() => setAuthOpen(false)}><div className="modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={() => setAuthOpen(false)}>Close</button><span className="eyebrow">WELCOME TO LITCONNECT</span><h2>Join the conversation.</h2><p>Enter your email and we will send you a secure sign-in link.</p><button type="button" className="quiet full" style={{marginBottom:12}} onClick={connectWallet}>Connect EVM wallet instead</button><form onSubmit={signIn}><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required/><button className="primary full" disabled={busy}>{busy ? "Sending..." : "Send magic link"}</button></form>{authMessage && <p className="form-message">{authMessage}</p>}</div></div>}
       {commentsFor && <div className="modal-backdrop" onClick={() => setCommentsFor(null)}><div className="modal comments-modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={() => setCommentsFor(null)}>Close</button><h2>Comments</h2><div className="comment-list">{comments.filter(c => !c.parent_id).map(c => <div className="comment" key={c.id}><b>{c.username}</b><small>{new Date(c.created_at).toLocaleString()}</small><p>{c.content}</p><button type="button" className="reply-button" onClick={() => { if (!session) { setAuthOpen(true); return; } setReplyTo(c.id); setCommentDraft(""); }}>↳ Reply</button>{comments.filter(r => r.parent_id === c.id).map(r => <div className="comment-reply" key={r.id}><b>{r.username}</b><small>{new Date(r.created_at).toLocaleString()}</small><p>{r.content}</p></div>)}</div>)}</div><form className="chat-form" onSubmit={sendComment}><input value={commentDraft} onChange={e => setCommentDraft(e.target.value)} placeholder={replyTo ? "Write a reply..." : "Write a comment..."} disabled={!session}/><button className="primary" disabled={!session || !commentDraft.trim()}>{replyTo ? "Reply" : "Send"}</button></form>{replyTo && <button className="quiet cancel-reply" onClick={() => setReplyTo(null)}>Cancel reply</button>}</div></div>}
     </main>
   );
