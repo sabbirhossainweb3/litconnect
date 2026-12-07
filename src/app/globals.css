@@ -185,3 +185,15 @@ html,body{background:#080b10;color:#e7e9ea}
 .notification-dot{width:8px;height:8px;border-radius:50%;background:#8299ff;margin:7px 2px 0}
 .notifications-empty{display:grid;justify-items:center;gap:10px;padding:55px 22px;text-align:center;color:#8995a3;font-size:13px}.notifications-empty b{font-size:16px;color:#e7e9ea}.notifications-empty p{margin:0;max-width:340px;line-height:1.6}.notifications-empty .primary{padding:10px 16px;border-radius:999px;text-decoration:none}
 @media(max-width:760px){.notifications-page{border:0}.notifications-heading{padding:18px 14px}.notification-item{padding:14px}.notifications-top{padding:10px 14px}}
+
+/* EVM wallet connection */
+.wallet-connect{margin:14px 14px 6px;padding:12px;border:1px solid #29364b;border-radius:13px;background:#101722;display:grid;gap:8px}
+.wallet-connect-button{width:100%;border:0;border-radius:9px;padding:11px 10px;background:linear-gradient(120deg,#8299ff,#a18aff);color:#09111f;font-weight:800;font-size:12px}
+.wallet-connect-button:disabled,.wallet-action:disabled{opacity:.6;cursor:wait}
+.wallet-connected{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;overflow-wrap:anywhere}
+.wallet-dot{width:8px;height:8px;border-radius:50%;background:#53d69b;box-shadow:0 0 0 3px #53d69b22;flex:0 0 8px}
+.wallet-action{background:transparent;border:1px solid #34435d;border-radius:8px;color:#b9c7dd;padding:7px 9px;font-size:11px;text-align:left}
+.wallet-action:hover{border-color:#8299ff;color:#fff}
+.wallet-warning{color:#ffd58b;border-color:#765c31}
+.wallet-network{font-size:10px;color:#72d9a7}
+@media(max-width:700px){.wallet-connect{margin:10px 0;padding:9px;max-width:260px}.wallet-connect-button{width:auto}}
