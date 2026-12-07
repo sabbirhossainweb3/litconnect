@@ -89,7 +89,7 @@ export default function MessagesPage(){
   if(!session)return <main className="messages-page"><header className="messages-top"><a href="/">← Home</a><b>Messages</b></header><div className="empty"><b>Sign in to use private messages</b><p>Open LitConnect and sign in first, then come back here.</p><a className="primary message-signin" href="/">Go to sign in</a></div></main>;
 
   return <main className="messages-page">
-    <header className="messages-top"><a href="/">← Home</a><b>Messages</b><a href="/profile/${session.user.id}">My profile</a></header>
+    <header className="messages-top"><a href="/">← Home</a><b>Messages</b><a href={`/profile/${session.user.id}`}>My profile</a></header>
     {notice&&<div className="notice">{notice}<button onClick={()=>setNotice("")}>Dismiss</button></div>}
     <div className="dm-layout">
       <aside className="dm-inbox"><div className="dm-inbox-title"><h1>Messages</h1><small>Your private conversations</small></div>
