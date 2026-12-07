@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { createClient, type Session } from "@supabase/supabase-js";
 
-type Post = { id: string; user_id: string; category: string; content: string; created_at: string; username?: string; likes: number; comments: number; liked: boolean };
+type Post = { id: string; user_id: string; category: string; content: string; image_path?: string | null; nft_url?: string | null; created_at: string; username?: string; likes: number; comments: number; liked: boolean };
 type Comment = { id: string; user_id: string; content: string; created_at: string; username?: string };
 type Message = { id: string; user_id: string; content: string; created_at: string; username?: string };
 
@@ -22,6 +22,9 @@ export default function Home() {
   const [authOpen, setAuthOpen] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
   const [draft, setDraft] = useState("");
+  const [linkDraft, setLinkDraft] = useState("");
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState("");
   const [category, setCategory] = useState("General");
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState("Home");
@@ -36,7 +39,7 @@ export default function Home() {
 
   const loadPosts = useCallback(async () => {
     if (!db) return;
-    const { data, error } = await db.from("posts").select("id,user_id,category,content,created_at").eq("is_hidden", false).order("created_at", { ascending: false }).limit(60);
+    const { data, error } = await db.from("posts").select("id,user_id,category,content,image_path,nft_url,created_at").eq("is_hidden", false).order("created_at", { ascending: false }).limit(60);
     if (error) { setNotice(error.message); return; }
     const rows = data || [];
     const ids = rows.map((p: any) => p.id);
@@ -101,11 +104,41 @@ export default function Home() {
 
   async function publish(event: FormEvent) {
     event.preventDefault();
-    if (!db || !session || !draft.trim()) return;
+    if (!db || !session || (!draft.trim() && !imageFile && !linkDraft.trim())) return;
     setBusy(true);
-    const { error } = await db.from("posts").insert({ user_id: session.user.id, category, content: draft.trim() });
+    let imagePath: string | null = null;
+    if (imageFile) {
+      const safeName = imageFile.name.toLowerCase().replace(/[^a-z0-9._-]/g, "-");
+      const path = `${session.user.id}/${crypto.randomUUID()}-${safeName}`;
+      const { error: uploadError } = await db.storage.from("community-images").upload(path, imageFile, {
+        cacheControl: "3600",
+        contentType: imageFile.type,
+        upsert: false
+      });
+      if (uploadError) {
+        setBusy(false);
+        setNotice(uploadError.message);
+        return;
+      }
+      imagePath = db.storage.from("community-images").getPublicUrl(path).data.publicUrl;
+    }
+    const link = linkDraft.trim();
+    const { error } = await db.from("posts").insert({
+      user_id: session.user.id,
+      category,
+      content: draft.trim(),
+      image_path: imagePath,
+      nft_url: link || null
+    });
     setBusy(false);
-    if (error) setNotice(error.message); else { setDraft(""); setNotice("Your post is live."); await loadPosts(); }
+    if (error) setNotice(error.message); else {
+      setDraft("");
+      setLinkDraft("");
+      setImageFile(null);
+      setImagePreview("");
+      setNotice("Your post is live.");
+      await loadPosts();
+    }
   }
 
   async function toggleLike(post: Post) {
@@ -167,12 +200,27 @@ export default function Home() {
           <form id="composer" className="composer" onSubmit={publish}>
             <div className="composer-head"><b>Share with the community</b><span>{session ? "Posting as a member" : "Sign in to publish"}</span></div>
             <textarea value={draft} onChange={e => setDraft(e.target.value)} placeholder="What are you building or thinking about?" maxLength={3000} disabled={!session}/>
-            <div className="composer-actions"><select value={category} onChange={e => setCategory(e.target.value)}>{categories.map(c => <option key={c}>{c}</option>)}</select><button className="primary" disabled={!session || busy || !draft.trim()}>{busy ? "Publishing..." : "Publish post"}</button></div>
+            <input className="link-input" type="url" value={linkDraft} onChange={e => setLinkDraft(e.target.value)} placeholder="Add a link (https://...)" disabled={!session}/>
+            <div className="composer-tools">
+              <label className="attach-button" htmlFor="post-image">＋ Add photo</label>
+              <input id="post-image" className="file-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={!session || busy} onChange={e => {
+                const file = e.target.files?.[0] || null;
+                if (!file) return;
+                if (file.size > 5 * 1024 * 1024) { setNotice("Photo must be 5 MB or smaller."); e.currentTarget.value = ""; return; }
+                setImageFile(file);
+                setImagePreview(URL.createObjectURL(file));
+              }}/>
+              <span className="attachment-hint">JPG, PNG, WEBP or GIF · Max 5 MB</span>
+              {imagePreview && <div className="image-preview-wrap"><img className="image-preview" src={imagePreview} alt="Selected photo preview"/><button type="button" className="remove-image" onClick={() => { setImageFile(null); setImagePreview(""); }}>Remove</button></div>}
+            </div>
+            <div className="composer-actions"><select value={category} onChange={e => setCategory(e.target.value)}>{categories.map(c => <option key={c}>{c}</option>)}</select><button className="primary" disabled={!session || busy || (!draft.trim() && !imageFile && !linkDraft.trim())}>{busy ? "Publishing..." : "Publish post"}</button></div>
           </form>
           <div className="section-heading"><div><h2>Community feed</h2><p>Latest conversations from members</p></div><button className="quiet" onClick={loadPosts}>Refresh</button></div>
           {visiblePosts.length === 0 ? <div className="empty"><b>No posts here yet</b><p>Be the first to start a conversation.</p></div> : visiblePosts.map(post => <article className="post" key={post.id}>
             <div className="post-meta"><span className="avatar">{(post.username || "M").slice(0,1).toUpperCase()}</span><div><b>{post.username}</b><small>{new Date(post.created_at).toLocaleString()} · {post.category}</small></div></div>
-            <p className="post-content">{post.content}</p>
+            {post.content && <p className="post-content">{post.content}</p>}
+            {post.image_path && <a className="post-image-link" href={post.image_path} target="_blank" rel="noreferrer"><img className="post-image" src={post.image_path} alt="Photo attached to community post" loading="lazy"/></a>}
+            {post.nft_url && <a className="post-link" href={post.nft_url} target="_blank" rel="noopener noreferrer">↗ Open shared link</a>}
             <div className="post-actions"><button className={post.liked ? "action liked" : "action"} onClick={() => toggleLike(post)}>{post.liked ? "Liked" : "Like"} · {post.likes}</button><button className="action" onClick={() => openComments(post.id)}>Comment · {post.comments}</button></div>
           </article>)}
         </>}
