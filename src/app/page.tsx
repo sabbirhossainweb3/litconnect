@@ -37,6 +37,7 @@ export default function Home() {
   const [chat, setChat] = useState<Message[]>([]);
   const [chatDraft, setChatDraft] = useState("");
   const [roomId, setRoomId] = useState<string | null>(null);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   const loadPosts = useCallback(async () => {
     if (!db) return;
@@ -92,6 +93,13 @@ export default function Home() {
   }, [db]);
 
   useEffect(() => { loadPosts(); }, [loadPosts]);
+  useEffect(() => {
+    if (!db || !session?.user.id) { setUnreadNotifications(0); return; }
+    const loadUnread = async () => { const { count } = await db.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", session.user.id).eq("is_read", false); setUnreadNotifications(count || 0); };
+    loadUnread();
+    const channel = db.channel("litconnect-notification-count").on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: "user_id=eq." + session.user.id }, loadUnread).subscribe();
+    return () => { db.removeChannel(channel); };
+  }, [db, session?.user.id]);
   useEffect(() => { if (view === "Explore") loadMembers(); }, [view, loadMembers]);
 
   async function signIn(event: FormEvent) {
@@ -208,9 +216,11 @@ export default function Home() {
         <a className="brand" href="#"><span className="brandmark">L</span><span>Lit<span>Connect</span></span></a>
         <div className="welcome"><b>Connect. Discuss. Build.</b><small>Litecoin and LitVM community</small></div>
         <p className="label">COMMUNITY</p>
-        {["Home", "Explore", "Discussions"].map(item => <button key={item} className={view === item ? "nav active" : "nav"} onClick={() => setView(item)}>{item}</button>)}<a className="nav" href="/messages">Chat</a>
+        {["Home", "Explore", "Discussions"].map(item => <button key={item} className={view === item ? "nav active" : "nav"} onClick={() => setView(item)}>{item}</button>)}
+        <a className="nav" href="/messages">Chat</a>
+        {session && <a className="nav notification-nav" href="/notifications">Notifications {unreadNotifications > 0 && <span className="notification-count">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>}</a>}
         <div className="sidebar-bottom">
-          {session ? <><small className="muted">Signed in as</small><b className="user-email">{session.user.email}</b><a className="nav" href={`/profile/${session.user.id}`}>My profile</a><a className="nav" href="/messages">Private messages</a><button className="outline full" onClick={() => db?.auth.signOut()}>Sign out</button></> : <button className="primary full" onClick={() => setAuthOpen(true)}>Sign in / Join</button>}
+          {session ? <a className="nav" href={"/profile/" + session.user.id}>My profile</a> : <button className="primary full" onClick={() => setAuthOpen(true)}>Sign in / Join</button>}
           <small className="muted">Built for Litecoin and LitVM builders.</small>
         </div>
       </aside>
